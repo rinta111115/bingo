@@ -1,0 +1,60 @@
+import { requireRule, publicCatalog, saveItem, setItemVisibility, setWords, startRound, drawItem, latestDraw, setDisplay, spriteFrameCount } from '../domain/bingo-game';
+import { isTheme } from '../domain/themes';
+import type { AnimalInput, VisibilityInput } from '../domain/bingo-game';
+import type { Animal, DisplaySettings, DrawResult, GameState, StampWord, Theme } from '../domain/types';
+
+interface Repository {
+  read(theme: Theme): Promise<GameState>;
+  update(theme: Theme, change: (state: GameState) => void): Promise<GameState>;
+}
+
+export function createBingoService(repository: Repository, defaults: Record<string, string>) {
+  function withSprite(item: Animal): Animal {
+    const sprite = defaults[item.id];
+    const old = sprite?.replace('-sprite-hd-10.png', '-sprite.png');
+    const oldRabbit = item.id === 'animal-3' && (
+      item.sprite === '/data/animals/rabbit-sprite-hd.png' || spriteFrameCount(item.sprite) === 6
+    );
+    return sprite && (!Object.hasOwn(item,'sprite') || item.sprite === old || oldRabbit) ? { ...item, sprite } : item;
+  }
+
+  function adminView(state: GameState) {
+    const map = (items: Animal[]) => items.map(withSprite);
+    return {
+      ...state,
+      animals: map(state.animals),
+      round: state.round ? { ...state.round, pool: map(state.round.pool), drawn: map(state.round.drawn) } : null,
+    };
+  }
+
+  async function update(theme: Theme, change: (state: GameState) => void) {
+    return adminView(await repository.update(theme, change));
+  }
+
+  return {
+    parseTheme(value: string): Theme {
+      requireRule(isTheme(value), 'テーマが見つかりません。');
+      return value;
+    },
+    async catalog(theme: Theme) {
+      const catalog = publicCatalog(await repository.read(theme));
+      return { ...catalog, animals: catalog.animals.map(withSprite) };
+    },
+    async latestDraw(theme: Theme, view: string | null): Promise<DrawResult & { revision: string }> {
+      const state = await repository.read(theme);
+      const { revealAt, ...result } = latestDraw(state);
+      const drawn = state.round?.drawn.map(withSprite) ?? [];
+      const projection = view === 'zoo' && theme === 'animals' ? { zoo: drawn }
+        : view === 'tree' && theme === 'winter' ? { ornaments: drawn, complete: Boolean(state.round?.pool.length && state.round.pool.length === drawn.length) }
+        : {};
+      return { ...result, ...projection, item: result.item ? withSprite(result.item) : null, remainingMs: Math.max(0, revealAt - Date.now()) };
+    },
+    admin: async (theme: Theme) => adminView(await repository.read(theme)),
+    saveItem: (theme: Theme, input: AnimalInput) => update(theme, state => saveItem(state, input, crypto.randomUUID())),
+    setItemVisibility: (theme: Theme, input: VisibilityInput) => update(theme, state => setItemVisibility(state, input)),
+    setDisplay: (theme: Theme, input: Partial<DisplaySettings>) => update(theme, state => setDisplay(state, input, theme)),
+    setWords: (theme: Theme, input: StampWord[]) => update(theme, state => setWords(state, input)),
+    startRound: (theme: Theme) => update(theme, state => startRound(state, crypto.randomUUID())),
+    draw: (theme: Theme) => update(theme, state => drawItem(state, Math.random, Date.now() + 950)),
+  };
+}

@@ -1,0 +1,41 @@
+export type Theme = 'animals' | 'winter';
+export type CardSide = 3 | 4;
+export type ZooMotion = 'single' | 'area' | 'all' | 'nearby';
+
+export interface DisplaySettings {
+  cardSide: CardSide;
+  markStyle: 'punch' | 'stamp';
+  dimension: '2d' | '3d';
+  zooMotion: ZooMotion;
+}
+export interface Animal {
+  id: string;
+  name: string;
+  emoji?: string;
+  image: string;
+  sprite?: string | null;
+  visible: boolean;
+}
+export interface StampWord { text: string; active: boolean }
+export interface Round { id?: string; pool: Animal[]; drawn: Animal[]; revealAt?: number }
+export interface GameState {
+  catalogVersion?: number;
+  visibilityDefaultsVersion?: number;
+  animals: Animal[];
+  words: StampWord[];
+  round: Round | null;
+  display?: Partial<DisplaySettings>;
+}
+export interface Catalog { animals: Animal[]; words: string[]; display: DisplaySettings }
+export interface DrawResult {
+  roundId: string | null;
+  drawnIds: string[];
+  number: number;
+  display: DisplaySettings;
+  remainingMs: number;
+  item: Animal | null;
+  zoo?: Animal[];
+  ornaments?: Animal[];
+  complete?: boolean;
+}
+export interface Card { cells: (Animal | null)[]; marks: (string | null)[]; words: string[]; roundId?: string | null }
