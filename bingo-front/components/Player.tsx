@@ -3,14 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { toggleStamp, winningLines } from '../../shared/bingo-card';
+import { defaultDecorationLimit } from '../../shared/bingo-game';
 import type { Animal, Card, CardSide, Catalog, DisplaySettings, DrawResult, Theme } from '../../shared/types';
 import { getCatalog, message, resolveArtworkImage, sleep, themes, watchDraw } from '../lib/client';
 import { Art, Confirm, ErrorNotice, Modal, resolveSprite } from './common';
+import { DecorationControls } from './DecorationControls';
+import type { OpenedDecoration } from './DecorationControls';
 import { capture2D } from '../renderers/board-image.js';
 
 type Screen='start'|'edit'|'play';
 type BoardModel=ReturnType<typeof import('../renderers/board-3d.js').createBoard3D>;
-const fallbackDisplay:DisplaySettings={cardSide:3,dimension:'3d',markStyle:'punch',zooMotion:'single'};
+const fallbackDisplay:DisplaySettings={cardSide:3,dimension:'3d',markStyle:'punch',zooMotion:'single',decorationMode:false,decorationLimit:defaultDecorationLimit};
 const storageKey=(theme:Theme,side:CardSide)=>
   'doubutsu-bingo-card-v1'+(theme==='winter'?'-winter':'')+(side===4?'-4x4':'');
 const blank=(side:CardSide):Card=>({cells:Array(side**2).fill(null),marks:Array(side**2).fill(null),words:[]});
@@ -121,6 +124,8 @@ function PlayBoard({theme,display,card,items,result,epoch,onMark,fresh,hit}:{
 
 export function Player({theme}:{theme:Theme}){
   const [screen,setScreen]=useState<Screen>('start');
+  const [nickname,setNickname]=useState('');
+  const [openedDecoration,setOpenedDecoration]=useState<OpenedDecoration|null>(null);
   const [catalog,setCatalog]=useState<Catalog|null>(null);
   const [card,setCard]=useState<Card>(()=>blank(3));
   const [side,setSide]=useState<CardSide>(3);
@@ -162,7 +167,7 @@ export function Player({theme}:{theme:Theme}){
       const size=value.display.cardSide;
       const saved=load(theme,size);
       refs.current.card=saved;refs.current.side=size;
-      setCatalog(value);setCard(saved);setSide(size);
+      setCatalog(value);setCard(saved);setSide(size);setNickname(saved.nickname??localStorage.getItem('bingo-nickname')??'');
     }).catch(error=>{if(active)setError(message(error));});
     return ()=>{active=false;};
   },[theme]);
@@ -193,6 +198,9 @@ export function Player({theme}:{theme:Theme}){
 
   async function prepare(action:'new'|'resume'|'play'){
     if(busy)return;
+    const name=nickname.trim();
+    if(!name||Array.from(name).length>10){setError('ニックネームを1〜10文字で入力してください。');return;}
+    localStorage.setItem('bingo-nickname',name);
     setBusy(true);setError('');
     try{
       const value=await getCatalog(theme);
@@ -202,9 +210,9 @@ export function Player({theme}:{theme:Theme}){
       if(size!==side){update(saved,size);setSelected(0);}
       if(action==='new'){
         if(saved.marks.some(Boolean))setConfirm(true);
-        else{update(blank(size),size);setSelected(0);go('edit');}
+        else{update({...blank(size),nickname:name},size);setSelected(0);go('edit');}
       }else if(saved.cells.every(Boolean)){
-        enter(action==='play'?{...saved,words:value.words}:saved,size);
+        enter({...saved,nickname:name,words:action==='play'?value.words:saved.words},size);
       }
     }catch(error){setError(message(error));}
     finally{setBusy(false);}
@@ -225,16 +233,25 @@ export function Player({theme}:{theme:Theme}){
     marks[index]=toggleStamp(marks[index],card.words);
     update({...card,marks},side);
     setFresh(marks[index]?index:-1);setHit(null);
+    const item=card.cells[index];
+    if(theme==='winter'&&display.decorationMode&&display.markStyle==='punch'&&marks[index]&&!card.marks[index]&&item&&result.roundId&&card.nickname){
+      setOpenedDecoration({item,roundId:result.roundId,nickname:card.nickname,card:card.cells.flatMap(cell=>cell?.id??[])});
+    }
   }
 
   const filled=card.cells.filter(Boolean).length;
+  const validNickname=nickname.trim().length>0&&Array.from(nickname.trim()).length<=10;
   return <main className={screen==='edit'?'editing':undefined}>
     <ErrorNotice error={error}/>
     {!catalog?<p role="status">素材一覧を読み込み中…</p>:screen==='start'?<div className="panel hero">
       <div className="animals" aria-hidden>{copy.cover.map(icon=><span key={icon}>{icon}</span>)}</div>
       <h1>{copy.title}</h1><p>好きな{copy.item}をえらんで、<br/>自分だけのビンゴカードをつくろう。</p>
-      <button className="primary" disabled={busy} onClick={()=>void prepare('new')}>カードをつくる</button>
-      {filled===side**2&&<button disabled={busy} onClick={()=>void prepare('resume')}>前のカードで遊ぶ</button>}
+      <label className="bingo-nickname">ニックネーム（必須）
+        <input value={nickname} required autoComplete="nickname" onChange={event=>setNickname(Array.from(event.target.value).slice(0,10).join(''))}/>
+        <small>最大10文字。飾り付け中は会場スクリーンに表示されます。</small>
+      </label>
+      <button className="primary" disabled={busy||!validNickname} onClick={()=>void prepare('new')}>カードをつくる</button>
+      {filled===side**2&&<button disabled={busy||!validNickname} onClick={()=>void prepare('resume')}>前のカードで遊ぶ</button>}
     </div>:screen==='edit'?<section className="panel card-editor">
       <div className="row"><h1>カードをつくる</h1><strong aria-live="polite">{filled} / {side**2}</strong></div>
       <div className="grid editor-board" data-card-side={side}>{items.map((item,i)=><Tile key={i} mode="slot" index={i} side={side}
@@ -249,9 +266,11 @@ export function Player({theme}:{theme:Theme}){
     </section>:<section className="panel" aria-label="わたしのビンゴ">
       <PlayBoard theme={theme} display={{...display,cardSide:side}} card={card} items={items}
         result={result} epoch={epoch} onMark={mark} fresh={fresh} hit={hit}/>
-      <button onClick={()=>go('start')}>スタート画面へ</button>
+      {theme==='winter'&&display.decorationMode&&result?.roundId&&
+        <DecorationControls key={result.roundId} roundId={result.roundId} drawNumber={result.number} hole={openedDecoration}/>}
+      <button onClick={()=>{setOpenedDecoration(null);go('start');}}>スタート画面へ</button>
     </section>}
     {confirm&&<Confirm title="新しいカードを作りますか？" detail="今のカードは新しいカードに置き換わります。" accept="作り直す"
-      onClose={ok=>{setConfirm(false);if(ok){update(blank(side),side);setSelected(0);go('edit');}}}/>}
+      onClose={ok=>{setConfirm(false);if(ok){update({...blank(side),nickname:nickname.trim()},side);setSelected(0);go('edit');}}}/>}
   </main>;
 }

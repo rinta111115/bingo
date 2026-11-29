@@ -1,4 +1,5 @@
-import { requireRule, publicCatalog, saveItem, setItemVisibility, setWords, startRound, drawItem, latestDraw, setDisplay, spriteFrameCount } from '../../../shared/bingo-game.ts';
+import { requireRule, publicCatalog, saveItem, setItemVisibility, setWords, startRound, drawItem, latestDraw, setDisplay, spriteFrameCount, displaySettings } from '../../../shared/bingo-game.ts';
+import { createTreeDecoration } from './tree-decoration.ts';
 import { isTheme } from '../../../shared/themes.ts';
 import type { AnimalInput, VisibilityInput } from '../../../shared/bingo-game.ts';
 import type { Animal, DisplaySettings, DrawResult, GameState, StampWord, Theme } from '../../../shared/types.ts';
@@ -23,7 +24,7 @@ export function createBingoService(repository: Repository, defaults: Record<stri
     return {
       ...state,
       animals: map(state.animals),
-      round: state.round ? { ...state.round, pool: map(state.round.pool), drawn: map(state.round.drawn) } : null,
+      round: state.round ? { id:state.round.id, revealAt:state.round.revealAt, pool:map(state.round.pool), drawn:map(state.round.drawn) } : null,
     };
   }
 
@@ -32,6 +33,7 @@ export function createBingoService(repository: Repository, defaults: Record<stri
   }
 
   return {
+    decorate:createTreeDecoration(repository),
     parseTheme(value: string): Theme {
       requireRule(isTheme(value), 'テーマが見つかりません。');
       return value;
@@ -45,7 +47,7 @@ export function createBingoService(repository: Repository, defaults: Record<stri
       const { revealAt, ...result } = latestDraw(state);
       const drawn = state.round?.drawn.map(withSprite) ?? [];
       const projection = view === 'zoo' && theme === 'animals' ? { zoo: drawn }
-        : view === 'tree' && theme === 'winter' ? { ornaments: drawn, complete: Boolean(state.round?.pool.length && state.round.pool.length === drawn.length) }
+        : view === 'tree' && theme === 'winter' ? { ornaments: displaySettings(state).decorationMode?[]:drawn.slice(0,50), decorations:state.round?.decorations??[], complete: Boolean(state.round?.pool.length && state.round.pool.length === drawn.length) }
         : {};
       return { ...result, ...projection, item: result.item ? withSprite(result.item) : null, remainingMs: Math.max(0, revealAt - Date.now()) };
     },

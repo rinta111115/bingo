@@ -98,7 +98,9 @@ function Settings({game,theme,busy,submit}:{game:GameState;theme:Theme;busy:bool
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const form=new FormData(event.currentTarget);
-    const body={markStyle:form.get('markStyle'),dimension:form.get('dimension'),cardSide:Number(form.get('cardSide')),zooMotion:form.get('zooMotion')};
+    const body={markStyle:form.get('markStyle'),dimension:form.get('dimension'),cardSide:Number(form.get('cardSide')),zooMotion:form.get('zooMotion'),
+      decorationMode:form.get('decorationMode')==='true',
+      ...(theme==='winter'?{decorationLimit:Number(form.get('decorationLimit'))}:{})};
     setSaved(await submit('display',body));
   }
   const options=(name:keyof DisplaySettings,label:string,items:readonly (readonly [string,string])[])=>
@@ -109,6 +111,13 @@ function Settings({game,theme,busy,submit}:{game:GameState;theme:Theme;busy:bool
     {options('markStyle','マスの押し方',[['punch','穴あけ'],['stamp','スタンプ']])}
     {options('dimension','カードの表示',[['2d','2D'],['3d','3D']])}
     {options('cardSide','カードのマス数',[['3','3×3（9マス）'],['4','4×4（16マス）']])}
+    {theme==='winter'&&options('decorationMode','ツリーの飾り付け',[
+      ['false','抽選で自動的に飾る'],['true','参加者が飾りを投げる（穴あけ）'],
+    ])}
+    {theme==='winter'&&<label>参加者が投げるモードの上限（木全体）
+      <input name="decorationLimit" type="number" min={1} step={1} required defaultValue={display.decorationLimit}
+        onChange={()=>setSaved(false)}/>
+    </label>}
     <p className="muted">サイズを切り替えると、標準素材の公開チェックが3×3は35種類、4×4は50種類に切り替わります。</p>
     {theme==='animals'&&options('zooMotion','動物園での動き',[
       ['single','1匹ずつ'],['area','エリアごとに1匹ずつ'],['all','全ての動物'],['nearby','来園者が近づいたエリア'],

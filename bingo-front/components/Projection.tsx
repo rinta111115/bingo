@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { Animal, DrawResult, Theme } from '../../shared/types';
+import type { Animal, DecorationCursor, DecorationTarget, DrawResult, Theme } from '../../shared/types';
 import { animateDraw, getCatalog, sleep, themes, watchDraw } from '../lib/client';
 import type { Artwork } from '../lib/client';
+import { cursorColor, decorate, decorationToken } from '../lib/decoration';
 import { DrawStage } from './common';
 import { Zoo } from './Zoo';
 
@@ -13,20 +14,58 @@ function WinterTree({result,animate}:{result:DrawResult|null;animate:boolean}){
   const host=useRef<HTMLElement>(null);
   const render=useRef<ReturnType<typeof import('../renderers/winter-tree.js').createWinterTree>|null>(null);
   const current=useRef({result,animate});
-  useEffect(()=>{current.current={result,animate};render.current?.(result?.ornaments??empty,result?.roundId,animate,result?.complete);},[result,animate]);
+  const [cursors,setCursors]=useState<DecorationCursor[]>([]);
+  const [ready,setReady]=useState<Set<string>>(()=>new Set());
+  const roundId=result?.display.decorationMode?result.roundId:null;
+  function updateTree(view:typeof current.current){
+    const {result,animate}=view;
+    const mode=result?.display.decorationMode===true;
+    const decorations=result?.decorations??[];
+    const items=mode?decorations.map(placement=>placement.item):result?.ornaments??empty;
+    render.current?.update(items,result?.roundId,animate,result?.complete,decorations,mode,result?.display.decorationLimit);
+  }
+  useEffect(()=>{current.current={result,animate};updateTree(current.current);},[result,animate]);
   useEffect(()=>{
     let alive=true;
     void import('../renderers/winter-tree.js').then(({createWinterTree})=>{
       if(!alive||!host.current)return;
       render.current=createWinterTree(host.current);
-      const {result,animate}=current.current;
-      render.current(result?.ornaments??empty,result?.roundId,animate,result?.complete);
+      updateTree(current.current);
     });
     return ()=>{alive=false;render.current=null;};
   },[]);
+  useEffect(()=>{
+    setCursors([]);setReady(new Set());
+    if(!roundId)return;
+    const token=decorationToken();
+    let active=true;
+    let timer:ReturnType<typeof setTimeout>;
+    let targets:DecorationTarget[]=[];
+    async function poll(){
+      try{
+        const screen=await decorate<{leader:boolean;full:boolean;cursors:DecorationCursor[]}>({action:'screen',roundId,token,targets});
+        if(!active)return;
+        const samples:DecorationTarget[]=screen.full?[]:render.current?.aim(screen.cursors)??[];
+        targets=screen.leader?samples:[];
+        setCursors(screen.cursors);
+        setReady(new Set(samples.filter(target=>target.point).map(target=>target.id)));
+      }catch{
+        if(active){targets=[];setCursors([]);setReady(new Set());}
+      }finally{
+        if(active)timer=setTimeout(poll,105);
+      }
+    }
+    void poll();
+    return ()=>{active=false;clearTimeout(timer);};
+  },[roundId]);
   return <section className="winter-scene" ref={host} aria-label="冬のツリー">
     <span className="winter-count" data-winter-count>0 個</span>
     <div className="winter-tree-viewport" data-tree-viewport/>
+    <div className="winter-aims" aria-hidden>{cursors.map(cursor=>
+      <div key={cursor.id} className={'winter-aim'+(ready.has(cursor.id)?' ready':'')}
+        style={{left:cursor.x*100+'%',top:cursor.y*100+'%',color:cursorColor(cursor.number)}}>
+        <span className="winter-crosshair"/><span className="winter-aim-label">#{cursor.number} {cursor.nickname}</span>
+      </div>)}</div>
     <div className="winter-tree-fallback" data-tree-fallback hidden><span aria-hidden>🎄</span><div data-tree-icons/></div>
   </section>;
 }
@@ -66,7 +105,9 @@ export function Projection({theme}:{theme:Theme}){
     const stop=watchDraw(theme,async(next,hydrated)=>{
       const last=previous.current;
       const changed=last?.roundId!==next.roundId||last?.number!==next.number;
-      if(!changed&&last?.display.zooMotion===next.display.zooMotion&&last.complete===next.complete)return;
+      if(!changed&&last?.display.zooMotion===next.display.zooMotion&&last.complete===next.complete&&
+        last.display.decorationMode===next.display.decorationMode&&last.display.decorationLimit===next.display.decorationLimit&&
+        last.decorations?.length===next.decorations?.length)return;
       previous.current=next;
       if(next.item&&changed&&next.remainingMs>0){
         setAnimate(false);

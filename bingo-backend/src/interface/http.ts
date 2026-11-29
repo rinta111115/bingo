@@ -45,6 +45,7 @@ export async function handle(request: Request, action: string) {
       return value ? json({ok:true},200,cookie(request,value,8*3600))
         : json({error:'パスワードを確認してください。'},401);
     }
+    if(action==='tree-decoration'&&theme==='winter')return json(await bingo.decorate(await request.json()));
     if(!await authorized(request,{ADMIN_PASSWORD:secret}))return json({error:'管理者としてログインしてください。'},401);
 
     switch(action){

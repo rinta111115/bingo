@@ -20,11 +20,17 @@ export function requireRule(condition:unknown,message:string):asserts condition 
 }
 
 const zooMotions: readonly string[]=['single','area','all','nearby'];
+export const defaultDecorationLimit=200;
+export const decorationMinSpacing=.29;
+const validDecorationLimit=(value:unknown):value is number=>
+  typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
 
 export const displaySettings = (state:GameState):DisplaySettings => ({
   markStyle:'punch',dimension:'3d',...state.display,
   cardSide:cardSide(state.display?.cardSide),
   zooMotion:state.display?.zooMotion&&zooMotions.includes(state.display.zooMotion)?state.display.zooMotion:'single',
+  decorationMode:state.display?.decorationMode===true,
+  decorationLimit:validDecorationLimit(state.display?.decorationLimit)?state.display.decorationLimit:defaultDecorationLimit,
 });
 
 export function setDisplay(state:GameState,input:Partial<DisplaySettings>,theme:Theme) {
@@ -35,7 +41,11 @@ export function setDisplay(state:GameState,input:Partial<DisplaySettings>,theme:
   requireRule(side===3||side===4,'カードのマス数を選択してください。');
   const zooMotion=input.zooMotion??displaySettings(state).zooMotion;
   requireRule(zooMotions.includes(zooMotion),'動物の動き方を選択してください。');
-  state.display={markStyle:input.markStyle,dimension:input.dimension,cardSide:side,zooMotion};
+  const decorationMode=theme==='winter'&&(input.decorationMode??displaySettings(state).decorationMode)===true;
+  requireRule(!decorationMode||input.markStyle==='punch','飾り付けモードでは穴あけを選んでください。');
+  const decorationLimit=theme==='winter'?(input.decorationLimit??displaySettings(state).decorationLimit):defaultDecorationLimit;
+  requireRule(validDecorationLimit(decorationLimit),'飾り付けの上限は1以上の整数を入力してください。');
+  state.display={markStyle:input.markStyle,dimension:input.dimension,cardSide:side,zooMotion,decorationMode,decorationLimit};
   if(side!==previousSide&&theme){
     applyDefaultVisibility(theme,state,side);
     syncRoundPool(state);
@@ -115,7 +125,7 @@ export function latestDraw(state:GameState) {
   const item=round?.drawn.at(-1) ?? null;
   const count=round?.drawn.length ?? 0;
   return {
-    revision:[round?.id ?? (round?'legacy':'waiting'),count,item?.id ?? '',round?.pool?.length??0,displaySettings(state).markStyle,displaySettings(state).dimension,displaySettings(state).cardSide,displaySettings(state).zooMotion].join(':'),
+    revision:[round?.id ?? (round?'legacy':'waiting'),count,item?.id ?? '',round?.pool?.length??0,displaySettings(state).markStyle,displaySettings(state).dimension,displaySettings(state).cardSide,displaySettings(state).zooMotion,displaySettings(state).decorationMode,displaySettings(state).decorationLimit,round?.decorations?.length??0].join(':'),
     display:displaySettings(state),
     roundId: round ? round.id ?? 'legacy' : null,
     drawnIds: round?.drawn.map(entry=>entry.id) ?? [],

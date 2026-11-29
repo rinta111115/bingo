@@ -7,6 +7,8 @@ export interface DisplaySettings {
   markStyle: 'punch' | 'stamp';
   dimension: '2d' | '3d';
   zooMotion: ZooMotion;
+  decorationMode: boolean;
+  decorationLimit: number;
 }
 export interface Animal {
   id: string;
@@ -17,7 +19,36 @@ export interface Animal {
   visible: boolean;
 }
 export interface StampWord { text: string; active: boolean }
-export interface Round { id?: string; pool: Animal[]; drawn: Animal[]; revealAt?: number }
+export interface TreePoint { x: number; y: number; z: number }
+export interface TreeDecoration { id: string; item: Animal; point: TreePoint; angle: number }
+export interface DecorationParticipant {
+  id: string;
+  number: number;
+  nickname: string;
+  card: string[];
+  earned: string[];
+  placementId?: string;
+  lastThrowDraw?: number;
+  thrownItems?: string[];
+}
+export interface Round {
+  id?: string; pool: Animal[]; drawn: Animal[]; revealAt?: number;
+  decorationPlayers?: Record<string, DecorationParticipant>;
+  decorations?: TreeDecoration[];
+}
+export interface DecorationStatus {
+  roundId: string;
+  drawNumber: number;
+  number: number;
+  earned: Animal[];
+  used: boolean;
+}
+export interface DecorationCursor {
+  id: string; number: number; nickname: string; x: number; y: number; revision: number;
+}
+export interface DecorationTarget {
+  id: string; revision: number; point: TreePoint | null; angle: number;
+}
 export interface GameState {
   catalogVersion?: number;
   visibilityDefaultsVersion?: number;
@@ -36,6 +67,7 @@ export interface DrawResult {
   item: Animal | null;
   zoo?: Animal[];
   ornaments?: Animal[];
+  decorations?: TreeDecoration[];
   complete?: boolean;
 }
-export interface Card { cells: (Animal | null)[]; marks: (string | null)[]; words: string[]; roundId?: string | null }
+export interface Card { cells: (Animal | null)[]; marks: (string | null)[]; words: string[]; roundId?: string | null; nickname?: string }
