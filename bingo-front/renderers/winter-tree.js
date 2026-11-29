@@ -1,6 +1,8 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
+import { resolveArtworkImage } from '../lib/client';
+import { alignTripoOrnament, tripoOrnamentUrl } from './winter-ornament.js';
 
 const turn=Math.PI*2;
 const palette=[0x184c3a,0x256049,0x356c51,0x143c32];
@@ -35,6 +37,7 @@ export function ornamentPosition(index){
 const modelUrl='/data/winter/snow-twin-evergreens.glb';
 const modelHeight=5.20;
 const modelWidthScaleHeight=4.88;
+const treeColorGain=2.28;
 
 function normalizeModel(model){
   const bounds=new THREE.Box3().setFromObject(model,true);
@@ -158,6 +161,7 @@ function buildTree(){
 }
 
 function makeOrnament(item){
+  const source=resolveArtworkImage(item);
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=128;
   const context=canvas.getContext('2d');
@@ -168,7 +172,7 @@ function makeOrnament(item){
     context.shadowColor='#131a18b0';
     context.shadowBlur=5;
     if(image){
-      const width=item.image?image.naturalWidth:image.naturalHeight;
+      const width=source?image.naturalWidth:image.naturalHeight;
       const height=image.naturalHeight;
       const scale=94/Math.max(width,height);
       context.drawImage(image,0,0,width,height,64-width*scale/2,64-height*scale/2,width*scale,height*scale);
@@ -182,10 +186,10 @@ function makeOrnament(item){
     texture.needsUpdate=true;
   }
   paint();
-  if(item.image||item.sprite){
+  if(source||item.sprite){
     const image=new Image();
     image.onload=()=>paint(image);
-    image.src=item.image||item.sprite;
+    image.src=source||item.sprite;
   }
   return new THREE.Sprite(new THREE.SpriteMaterial({map:texture,alphaTest:.08}));
 }
@@ -203,8 +207,9 @@ export function createWinterTree(target){
     return items=>{
       count.textContent=items.length+' 個';
       const icons=items.map(item=>{
-        const icon=document.createElement(item.image?'img':'span');
-        if(item.image){icon.src=item.image;icon.alt=item.name;}
+        const source=resolveArtworkImage(item);
+        const icon=document.createElement(source?'img':'span');
+        if(source){icon.src=source;icon.alt=item.name;}
         else{icon.textContent=item.emoji||item.name;icon.title=item.name;}
         return icon;
       });
@@ -233,6 +238,7 @@ export function createWinterTree(target){
   let anchor=ornamentPosition, modelRadius=3.23;
   tree.add(model);
   const ornaments=new THREE.Group();
+  const snowflake2D=new URLSearchParams(location.search).get('snowflake')==='2d';
   const cordGeometry=new THREE.CylinderGeometry(.012,.012,1,6);
   const cordMaterial=new THREE.MeshStandardMaterial({color:0xe6b968,metalness:.45,roughness:.45});
   tree.add(ornaments);
@@ -256,6 +262,14 @@ export function createWinterTree(target){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.loadAsync(modelUrl).then(gltf=>{
     if(!target.isConnected){disposeModel(gltf.scene);return;}
+    const treeMaterials=new Set();
+    gltf.scene.traverse(mesh=>{
+      if(!mesh.isMesh)return;
+      for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
+        treeMaterials.add(material);
+      }
+    });
+    for(const material of treeMaterials)material.color?.multiplyScalar(treeColorGain);
     normalizeModel(gltf.scene);
     const {position,radius}=sampleBranches(gltf.scene);
     tree.remove(model);
@@ -267,6 +281,7 @@ export function createWinterTree(target){
     ornaments.children.forEach((hanging,index)=>{
       const {x,y,z}=anchor(index);
       hanging.position.set(x,y,z);
+      hanging.rotation.y=Math.atan2(x,z);
     });
     if(ornaments.children.length&&(turnTo!==null||reduced.matches)){
       const {x,z}=anchor(ornaments.children.length-1);
@@ -288,9 +303,10 @@ export function createWinterTree(target){
       observer.disconnect();
       disposeModel(model);
       disposeModel(snowGround);
-      for(const [sprite] of ornaments.children.map(hanging=>hanging.children)){
-        sprite.material.map.dispose();
-        sprite.material.dispose();
+      ornamentLoads.length=0;
+      for(const hanging of [...ornaments.children]){
+        disposeDecoration(hanging.children[0].children[0]);
+        ornaments.remove(hanging);
       }
       cordGeometry.dispose();
       cordMaterial.dispose();
@@ -318,13 +334,48 @@ export function createWinterTree(target){
   resize();
   requestAnimationFrame(tick);
 
+  function disposeDecoration(decoration){
+    if(decoration.isSprite){
+      decoration.material.map.dispose();
+      decoration.material.dispose();
+    }else{
+      disposeModel(decoration);
+    }
+  }
+
+  const ornamentLoads=[];
+  let activeOrnamentLoads=0;
+  function loadOrnaments(){
+    while(activeOrnamentLoads<4&&ornamentLoads.length&&target.isConnected){
+      const {hanging,holder,url,size}=ornamentLoads.shift();
+      if(hanging.parent!==ornaments)continue;
+      activeOrnamentLoads++;
+      loader.loadAsync(url).then(({scene:asset})=>{
+        if(!target.isConnected||hanging.parent!==ornaments){
+          disposeModel(asset);
+          return;
+        }
+        const decoration=alignTripoOrnament(asset);
+        decoration.scale.setScalar(size);
+        const [previous]=holder.children;
+        holder.remove(previous);
+        disposeDecoration(previous);
+        holder.add(decoration);
+        renderer.render(scene,camera);
+      }).catch(error=>console.warn('冬の飾りのGLBを読み込めませんでした。',url,error))
+        .finally(()=>{
+          activeOrnamentLoads--;
+          loadOrnaments();
+        });
+    }
+  }
+
   return (items,nextRound,animate,complete)=>{
     count.textContent=items.length+' 個';
     if(nextRound!==roundId||items.length<ornaments.children.length){
+      ornamentLoads.length=0;
       for(const hanging of [...ornaments.children]){
-        const [sprite]=hanging.children;
-        sprite.material.map.dispose();
-        sprite.material.dispose();
+        disposeDecoration(hanging.children[0].children[0]);
         ornaments.remove(hanging);
       }
       tree.rotation.y=0;
@@ -336,19 +387,27 @@ export function createWinterTree(target){
     items.slice(from).forEach((item,offset)=>{
       const index=from+offset;
       const slot=anchor(index);
-      const sprite=makeOrnament(item);
-      const size=index<50?.46:.34;
+      const isSnowflake=item.name==='雪の結晶';
+      const decoration=makeOrnament(item);
+      const size=(index<50?.46:.34)*(isSnowflake?1.12:1);
       const cordLength=.14+Math.min(.4,Math.floor(index/50)*.34);
       const hanging=new THREE.Group();
       hanging.position.set(slot.x,slot.y,slot.z);
+      hanging.rotation.y=Math.atan2(slot.x,slot.z);
       const cord=new THREE.Mesh(cordGeometry,cordMaterial);
       cord.position.y=-cordLength/2;
       cord.scale.y=cordLength;
-      sprite.position.y=-cordLength-size*.35;
-      sprite.scale.set(size,size,1);
-      hanging.add(sprite,cord);
+      const holder=new THREE.Group();
+      holder.position.y=-cordLength;
+      decoration.position.y=-size*(isSnowflake?.46:.35);
+      decoration.scale.set(size,size,1);
+      holder.add(decoration);
+      hanging.add(holder,cord);
       ornaments.add(hanging);
+      const url=isSnowflake&&snowflake2D?null:tripoOrnamentUrl(item);
+      if(url)ornamentLoads.push({hanging,holder,url,size});
     });
+    loadOrnaments();
     if(items.length&&items.length>from){
       const {x,z}=anchor(items.length-1);
       const desired=-Math.atan2(x,z);

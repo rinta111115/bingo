@@ -1,4 +1,5 @@
 import type { Animal, Catalog, DisplaySettings, DrawResult, GameState, Theme } from '../../shared/types';
+import winterOrnaments from './winter-ornaments.json';
 export type AdminState = GameState & { display?: Partial<DisplaySettings> };
 export const themes = {
   animals: { title:'どうぶつビンゴ', label:'どうぶつ', item:'動物', cover:['🦁','🐼','🐰'] },
@@ -16,6 +17,17 @@ export const getCatalog=(theme:Theme)=>request<Catalog>(theme,'catalog');
 export const sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 export function message(error:unknown){return error instanceof Error?error.message:'エラーが発生しました。';}
 export type Artwork = Partial<Pick<Animal,'id'|'name'|'sprite'|'emoji'|'image'>>;
+const winterOrnamentNames=new Map(winterOrnaments.map(({id,name})=>[id,name]));
+
+export function resolveArtworkImage(item?: Artwork | null){
+  const image=item?.image;
+  const id=item?.id;
+  if(id&&item.name&&winterOrnamentNames.get(id)===item.name&&
+    (!image||(id==='winter-51'&&image==='/data/winter/pinecone.png'))){
+    return '/ornaments/winter/fronts/'+id+'.png';
+  }
+  return image;
+}
 
 export function watchDraw(theme:Theme, onResult:(result:DrawResult,hydrated:boolean)=>void | Promise<void>,
   { interval=900,view='',background=false } = {}){

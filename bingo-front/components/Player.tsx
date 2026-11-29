@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { toggleStamp, winningLines } from '../../shared/bingo-card';
 import type { Animal, Card, CardSide, Catalog, DisplaySettings, DrawResult, Theme } from '../../shared/types';
-import { getCatalog, message, sleep, themes, watchDraw } from '../lib/client';
+import { getCatalog, message, resolveArtworkImage, sleep, themes, watchDraw } from '../lib/client';
 import { Art, Confirm, ErrorNotice, Modal, resolveSprite } from './common';
 import { capture2D } from '../renderers/board-image.js';
 
@@ -84,7 +84,8 @@ function PlayBoard({theme,display,card,items,result,epoch,onMark,fresh,hit}:{
     let active=true;
     void import('../renderers/board-3d.js').then(({createBoard3D})=>{
       if(!active||!host.current)return;
-      const model=createBoard3D(items.map(item=>({...item,sprite:resolveSprite(item)})),{punch,winter:theme==='winter',spriteEpoch:epoch});
+      const model=createBoard3D(items.map(item=>({...item,image:resolveArtworkImage(item),sprite:resolveSprite(item)})),
+        {punch,winter:theme==='winter',spriteEpoch:epoch});
       scene.current=model;
       model.attach(host.current);
       model.update(current.current,false);

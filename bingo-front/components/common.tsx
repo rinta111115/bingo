@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { spriteCountFor, spritePhase } from '../../shared/sprite-motion';
-import { themes } from '../lib/client';
+import { resolveArtworkImage, themes } from '../lib/client';
 import type { Artwork } from '../lib/client';
 import type { Theme } from '../../shared/types';
 
@@ -30,9 +30,10 @@ export function createArtwork(item?:Artwork|null){
     art.append(image);
     return art;
   }
-  if(item?.image){
+  const source=resolveArtworkImage(item);
+  if(source){
     const image=document.createElement('img');
-    image.alt='';image.className='art';image.src=item.image;
+    image.alt='';image.className='art';image.src=source;
     return image;
   }
   const art=document.createElement('span');
@@ -51,7 +52,8 @@ export function Art({item,active=false,cell,side=3,epoch=0}:{
       data-sprite-cell={cell} data-sprite-frames={spriteCountFor(sprite)}
       style={{'--sprite-phase':-phase+'ms'} as CSSProperties} src={sprite}/></span>;
   }
-  return item?.image?<img className="art" alt="" src={item.image}/>:<span className="art" aria-hidden>{item?.emoji||'＋'}</span>;
+  const image=resolveArtworkImage(item);
+  return image?<img className="art" alt="" src={image}/>:<span className="art" aria-hidden>{item?.emoji||'＋'}</span>;
 }
 
 export function ThemeLinks({theme,admin=false}:{theme?:Theme;admin?:boolean}){
