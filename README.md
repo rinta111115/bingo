@@ -26,6 +26,36 @@ npm start
 
 公開側は `BINGO_PORT`（初期値8787）、APIは `BINGO_BACKEND_PORT`（初期値8788）で変更できます。APIはMac内から接続でき、ブラウザはフロント経由で利用します。
 
+## 当日の公開手順（Cloudflare Quick Tunnel）
+
+独自ドメインなしで、参加者のスマホから開ける一時URLを発行します。
+
+### 事前準備
+
+- Macに `cloudflared` が入っていなければ、`brew install cloudflared` を実行します。
+- `.env` の `ADMIN_PASSWORD` が初期値のままなら、公開前に変更します。
+- ビンゴのフォルダで `npm run build` を実行します。当日までにコードを変更した場合は、再度ビルドします。
+
+### 当日の起動と確認
+
+1. ビンゴのフォルダで `npm start` を実行し、Macで [トップ画面](http://localhost:8787/) が開くことを確認します。
+2. 別のターミナルで一時URLを発行します。
+
+   ```sh
+   cloudflared tunnel --url http://127.0.0.1:8787
+   ```
+
+3. ターミナルに表示される `https://…trycloudflare.com` をコピーします。スマホのWi-Fiを切り、モバイル回線でそのURLを開きます。カードを作成できることと、Macの管理画面からの抽選がスマホに反映されることを確認します。
+4. 確認したURLを参加者に共有します。QRコードを使う場合は、このURLで当日作成します。運営はMacの [管理画面](http://localhost:8787/?admin) を開き、投影は抽選タブの「会場表示を開く」から行います。
+
+開催中は、Macをインターネットに接続し、スリープさせず、両方のターミナルを開いたままにします。Quick Tunnelは再起動するとURLが変わります。途中で再起動した場合は新しいURLまたはQRコードを共有してください。旧URLで作ったカードは新しいURLに引き継がれません。
+
+Quick Tunnelは同時に処理中のリクエストが200件までで、超えると `429` が返ります。開催前に複数の端末から同時に開くテストをしておくと、入場時の動作を確認できます。 [Cloudflare Quick Tunnelの公式手順と制限](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+### 終了時
+
+`cloudflared` のターミナルで `Control + C` を押して公開を終了し、`npm start` のターミナルでも `Control + C` を押してビンゴを停止します。
+
 ## ngrokで公開する
 
 初回は [ngrokのセットアップ](https://dashboard.ngrok.com/get-started/your-authtoken) を済ませます。アプリを起動した状態で、別のターミナルで以下を実行します。

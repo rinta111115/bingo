@@ -119,13 +119,14 @@ export function createTreeDecoration(repository:Repository){
         '今回の抽選の飾り付けを開き直してください。');
       const {x,y,revision}=input;
       requireRule(coordinate(x)&&coordinate(y)&&typeof revision==='number'&&Number.isSafeInteger(revision)&&revision>=0,'十字の位置を確認できません。');
+      for(const [key,state] of cursors)if(state.expires<=now)cursors.delete(key);
       const previous=cursors.get(token);
       if(previous&&revision<previous.cursor.revision)return {target:null,full:treeFull};
       const cursor={id:player.id,number:player.number,nickname:player.nickname,x,y,revision};
       const targets=previous?.cursor.revision===revision&&previous.cursor.x===x&&previous.cursor.y===y
         ?previous.targets.filter(hit=>hit.expires>now):[];
       cursors.set(token,{cursor,expires:now+cursorLifetime,targets});
-      return {target:treeFull?null:targets.at(-1)?.key??null,full:treeFull};
+      return {target:treeFull?null:targets.at(-1)?.key??null,full:treeFull,activeCursors:cursors.size};
     }
 
     if(action==='status'){
