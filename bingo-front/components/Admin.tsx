@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { displaySettings } from '../../shared/bingo-game';
-import type { Animal, DisplaySettings, GameState, StampWord, Theme } from '../../shared/types';
+import type { Animal, BingoWinners, DisplaySettings, GameState, StampWord, Theme } from '../../shared/types';
 import { animateDraw, message, request, themes } from '../lib/client';
 import type { Artwork } from '../lib/client';
 import { Art, Confirm, DrawStage, ErrorNotice, ThemeLinks } from './common';
@@ -126,6 +126,24 @@ function Settings({game,theme,busy,submit}:{game:GameState;theme:Theme;busy:bool
   </form>{saved&&<p role="status">設定を保存しました。</p>}</section><StampSettings initial={game.words} busy={busy} submit={submit}/></>;
 }
 
+function WinnerQueue({bingo,busy,submit}:{bingo:BingoWinners;busy:boolean;submit:Submit}){
+  const pending=bingo.winners.length-bingo.announced;
+  const batch={roundId:bingo.roundId};
+  return <section className="bingo-winners" aria-label="ビンゴ者">
+    <div className="row"><h2>ビンゴ者 <span className="muted">{bingo.winners.length}人</span></h2>
+      <div className="row">
+        {bingo.announcement&&<button disabled={busy} onClick={()=>void submit('bingo-dismiss',batch)}>会場表示を閉じる</button>}
+        <button className="primary" disabled={busy||!pending} onClick={()=>void submit('bingo-publish',batch)}>
+          未発表の{pending}人をまとめて発表
+        </button>
+      </div>
+    </div>
+    {bingo.winners.length?<ol className="bingo-winner-list">{bingo.winners.map((winner,index)=>
+      <li key={winner.id}><strong>{winner.nickname}</strong><span className="muted">{index<bingo.announced?'発表済み':'未発表'}</span></li>
+    )}</ol>:<p className="muted">ビンゴが成立するとここに表示されます。</p>}
+  </section>;
+}
+
 export function Admin({theme}:{theme:Theme}){
   const [game,setGame]=useState<GameState|null>(null);
   const [loading,setLoading]=useState(true);
@@ -145,6 +163,29 @@ export function Admin({theme}:{theme:Theme}){
     }).finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
   },[theme]);
+
+  const bingoRoundId=game?.round?.bingo?.roundId;
+  useEffect(()=>{
+    if(!bingoRoundId||tab!=='draw'||busy)return;
+    const controller=new AbortController();
+    let timer:ReturnType<typeof setTimeout>;
+    async function poll(){
+      try{
+        const bingo=await request<BingoWinners|null>(theme,'bingo-winners',undefined,
+          AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]));
+        if(!controller.signal.aborted&&bingo&&!lock.current)setGame(current=>{
+          const round=current?.round;
+          return current&&round?.bingo?.roundId===bingo.roundId?{...current,round:{...round,bingo}}:current;
+        });
+      }catch{
+        // Resume polling after a temporary connection failure.
+      }finally{
+        if(!controller.signal.aborted)timer=setTimeout(poll,1200);
+      }
+    }
+    void poll();
+    return ()=>{controller.abort();clearTimeout(timer);};
+  },[theme,tab,busy,bingoRoundId]);
 
   async function run(action:()=>Promise<void>){
     if(lock.current)return false;
@@ -197,15 +238,15 @@ export function Admin({theme}:{theme:Theme}){
         <div className={theme==='animals'?'zoo-layout':'columns'}>
           <div className="zoo-draw">
             <DrawStage item={rolling??last??{emoji:'🎲'}} candidates={game.animals.filter(item=>item.visible)}
-              waiting={!drawing&&!last} label={drawing?'抽選中…':last?.name??'抽選前'} animate={land}/>
+              waiting={!drawing&&!last} rolling={drawing} label={drawing?'抽選中…':last?.name??'抽選前'} animate={land}/>
             <button className="primary" disabled={busy||!remaining} onClick={()=>void draw()}>{drawing?'抽選中…':round&&!remaining?'すべて抽選済み':'1種類引く'}</button>
             <div><h2>抽選履歴</h2><p className="muted">{round?round.drawn.length+' / '+round.pool.length+' 種類':'公開中の素材が抽選候補です'}</p>
               <div className="history">{round?.drawn.slice().reverse().map(item=><span key={item.id} className="chip">{item.name}</span>)}</div>
             </div>
           </div>
           {theme==='animals'&&<Zoo animals={round?.drawn??empty} round={round?.id} mode={game.display?.zooMotion}/>}
-        </div></section>}
-      {confirm&&<Confirm title="新しい回を始めますか？" detail="現在の抽選履歴が消去されます。" accept="新しい回を始める"
+        </div>{round?.bingo&&<WinnerQueue bingo={round.bingo} busy={busy} submit={submit}/>}</section>}
+      {confirm&&<Confirm title="新しい回を始めますか？" detail="現在の抽選履歴とビンゴ者一覧がリセットされます。" accept="新しい回を始める"
         onClose={ok=>{setConfirm(false);if(ok)start();}}/>}
     </>}
   </main>;

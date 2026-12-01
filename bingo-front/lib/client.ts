@@ -5,12 +5,16 @@ export const themes = {
   animals: { title:'どうぶつビンゴ', label:'どうぶつ', item:'動物', cover:['🦁','🐼','🐰'] },
   winter: { title:'冬のビンゴ', label:'冬', item:'素材', cover:['⛄','🧤','🎿'] },
 };
-export async function request<T>(theme: Theme, path: string, body?: object): Promise<T> {
-  const response=await fetch('/api/'+path+'?theme='+theme,body===undefined?undefined:{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+export class RequestError extends Error {
+  constructor(message: string, readonly status: number){super(message);}
+}
+
+export async function request<T>(theme: Theme, path: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const response=await fetch('/api/'+path+'?theme='+theme,body===undefined?{signal}:{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,
   });
   const value=await response.json();
-  if(!response.ok)throw new Error(value.error??'通信に失敗しました。');
+  if(!response.ok)throw new RequestError(value.error??'通信に失敗しました。',response.status);
   return value;
 }
 export const getCatalog=(theme:Theme)=>request<Catalog>(theme,'catalog');
@@ -19,11 +23,12 @@ export function message(error:unknown){return error instanceof Error?error.messa
 export type Artwork = Partial<Pick<Animal,'id'|'name'|'sprite'|'emoji'|'image'>>;
 const winterOrnamentNames=new Map(winterOrnaments.map(({id,name})=>[id,name]));
 
-export function resolveArtworkImage(item?: Artwork | null){
+export function resolveArtworkImage(item?: Artwork | null,highResolution=false){
   const image=item?.image;
   const id=item?.id;
   if(id&&item.name&&winterOrnamentNames.get(id)===item.name&&
     (!image||(id==='winter-51'&&image==='/data/winter/pinecone.png'))){
+    if(highResolution)return '/ornaments/winter/fronts-hd/'+id+'.webp';
     return '/ornaments/winter/fronts/'+id+'.png';
   }
   return image;

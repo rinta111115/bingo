@@ -60,7 +60,7 @@ export function createBoard3D(cells,{punch,winter,spriteEpoch}) {
   const cardSide=Math.sqrt(cells.length);
   const edgeOfBoard=cardSide*spacing/2;
   const view=edgeOfBoard+.3;
-  const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
+  const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
   const scene=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-view,view,view,-view,.1,40);
 
@@ -295,14 +295,6 @@ export function createBoard3D(cells,{punch,winter,spriteEpoch}) {
     }
   }
 
-  const winMaterial=new THREE.MeshBasicMaterial({color:0xbb8319,transparent:true,opacity:.7,depthWrite:false});
-  const winGeometry=new THREE.PlaneGeometry(1,.058);
-  const winLines=Array.from({length:cardSide*2+2},()=>{
-    const line=new THREE.Mesh(winGeometry,winMaterial);
-    line.visible=false;
-    scene.add(line);
-    return line;
-  });
   const observer=new ResizeObserver(resize);
   function resize(){
     if(!host?.clientWidth||!host.clientHeight)return;
@@ -339,7 +331,7 @@ export function createBoard3D(cells,{punch,winter,spriteEpoch}) {
     firstPaint=requestAnimationFrame(resize);
   }
 
-  function update({marks,drawnIds,won},animate) {
+  function update({marks,drawnIds},animate,onSettled=()=>{}) {
     cancelAnimationFrame(frame);
     const motion=animate&&!reducedMotion.matches;
     const stamped=[];
@@ -362,19 +354,10 @@ export function createBoard3D(cells,{punch,winter,spriteEpoch}) {
       return model.pivot.rotation.x;
     });
     if(!spriteTick)drawSprites(performance.now());
-    winLines.forEach((mesh,i)=>{
-      const line=won[i];
-      mesh.visible=Boolean(line);
-      if(!line)return;
-      const first=cellPosition(line[0],cardSide),last=cellPosition(line.at(-1),cardSide);
-      const dx=last.x-first.x,dy=last.y-first.y;
-      mesh.position.set((first.x+last.x)/2,(first.y+last.y)/2,.2);
-      mesh.scale.x=Math.hypot(dx,dy);
-      mesh.rotation.z=Math.atan2(dy,dx);
-    });
     if(!motion||(!stamped.length&&models.every((model,i)=>model.target===starts[i]))){
       models.forEach(model=>{model.pivot.rotation.x=model.target;});
       render();
+      onSettled();
       return;
     }
     for(const stamp of stamped)stamp.scale.set(1.12,1.12,1);
@@ -390,23 +373,9 @@ export function createBoard3D(cells,{punch,winter,spriteEpoch}) {
       }
       render();
       if(progress<1)frame=requestAnimationFrame(tick);
+      else onSettled();
     }
     frame=requestAnimationFrame(tick);
-  }
-
-  function capture(){
-    const width=host.clientWidth,height=host.clientHeight;
-    const pixelRatio=renderer.getPixelRatio();
-    try{
-      renderer.setPixelRatio(1);
-      const scale=1200/Math.max(width,height);
-      renderer.setSize(Math.round(width*scale),Math.round(height*scale),false);
-      render();
-      return renderer.domElement.toDataURL('image/png');
-    }finally{
-      renderer.setPixelRatio(pixelRatio);
-      resize();
-    }
   }
 
   reducedMotion.addEventListener('change',motionChanged);
@@ -439,5 +408,5 @@ export function createBoard3D(cells,{punch,winter,spriteEpoch}) {
     renderer.domElement.remove();
   }
 
-  return {attach,update,dispose,resetView,capture};
+  return {attach,update,dispose,resetView};
 }

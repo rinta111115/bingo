@@ -8,35 +8,6 @@ import { buildWinterTreeHitTest } from './winter-tree-hit.js';
 import { decorationMinSpacing, defaultDecorationLimit } from '../../shared/bingo-game.ts';
 
 const turn=Math.PI*2;
-const palette=[0x184c3a,0x256049,0x356c51,0x143c32];
-const trunkCenters=[-.98,.98];
-const tiers=[
-  {height:1.45,radius:1.9},{height:2.05,radius:1.72},{height:2.65,radius:1.43},
-  {height:3.22,radius:1.16},{height:3.75,radius:.86},{height:4.2,radius:.56},
-];
-
-const branchCount=level=>level<3?13:10;
-const branchAngle=(trunk,level,branch)=>branch/branchCount(level)*turn+level*.43+trunk*.21;
-const branchReach=(level,branch)=>tiers[level].radius*(.91+.09*Math.sin(branch*3.1+level));
-
-export function ornamentPosition(index){
-  const slot=(index*17)%50;
-  const trunk=slot%2;
-  const level=Math.floor(slot/2)%5;
-  const spoke=Math.floor(slot/10);
-  const outward=(trunk===0?-1:1)*Math.PI/2;
-  const desired=outward+(spoke-2)*.73+(level%2===0?-.18:.18);
-  const branch=Math.round((desired-level*.43-trunk*.21)*branchCount(level)/turn);
-  const branchIndex=(branch%branchCount(level)+branchCount(level))%branchCount(level);
-  const angle=branchAngle(trunk,level,branchIndex);
-  const radius=branchReach(level,branchIndex)-.018;
-  return {
-    x:trunkCenters[trunk]+Math.sin(angle)*radius,
-    y:tiers[level].height+trunk*.32,
-    z:Math.cos(angle)*radius,
-  };
-}
-
 const modelUrl='/data/winter/snow-twin-evergreens.glb';
 const modelHeight=5.20;
 const modelWidthScaleHeight=4.88;
@@ -66,66 +37,6 @@ function disposeModel(model){
   for(const texture of textures){texture.source.data?.close?.();texture.dispose();}
   for(const material of materials)material.dispose();
   for(const geometry of geometries)geometry.dispose();
-}
-
-function buildTree(){
-  const tree=new THREE.Group();
-  const wood=new THREE.MeshStandardMaterial({color:0x815337,roughness:1});
-  const greens=palette.map(color=>new THREE.MeshStandardMaterial({color,roughness:.92,flatShading:true}));
-  const snow=new THREE.MeshStandardMaterial({color:0xe4f3fa,roughness:.85,flatShading:true});
-  const lamp=new THREE.MeshBasicMaterial({color:0xffc467});
-  const branchGeometry=new THREE.ConeGeometry(1,1,7);
-  branchGeometry.translate(0,.5,0);
-  const lightGeometry=new THREE.SphereGeometry(.033,7,5);
-  const up=new THREE.Vector3(0,1,0);
-
-  for(const [index,center] of trunkCenters.entries()){
-    const offset=index*.32;
-    const sign=index===0?-1:1;
-    const points=[
-      [sign*.62,.03,sign*.32],[sign*.45,.35,sign*.45],[0,.7,sign*.37],
-      [sign*-.18,1.02,sign*.07],[sign*.26,1.32,-sign*.22],
-      [center,1.75,0],[center,3.25+offset,0],[center,4.85+offset,0],
-    ].map(point=>new THREE.Vector3(...point));
-    tree.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),30,.16,9,false),wood));
-
-    for(const [level,{height,radius}] of tiers.entries()){
-      const count=branchCount(level);
-      const core=new THREE.Mesh(new THREE.ConeGeometry(radius*.82,1.23,12),greens[level%greens.length]);
-      core.position.set(center,height+.38+offset,0);
-      tree.add(core);
-      for(let n=0;n<count;n++){
-        const angle=branchAngle(index,level,n);
-        const reach=branchReach(level,n);
-        const origin=new THREE.Vector3(center,height+.46+offset,0);
-        const tip=new THREE.Vector3(center+Math.sin(angle)*reach,height+offset,Math.cos(angle)*reach);
-        const direction=tip.clone().sub(origin);
-        const branch=new THREE.Mesh(branchGeometry,greens[(n+level)%greens.length]);
-        branch.position.copy(origin);
-        branch.quaternion.setFromUnitVectors(up,direction.clone().normalize());
-        branch.scale.set(radius*.29,direction.length(),radius*.29);
-        tree.add(branch);
-        if((n+level)%3===0){
-          const patch=new THREE.Mesh(branchGeometry,snow);
-          patch.position.copy(origin).lerp(tip,.2);
-          patch.position.y+=radius*.2;
-          patch.quaternion.copy(branch.quaternion);
-          patch.scale.set(radius*.15,direction.length()*.63,radius*.14);
-          tree.add(patch);
-        }
-        if((n+2*level)%4===0){
-          const bulb=new THREE.Mesh(lightGeometry,lamp);
-          bulb.position.copy(tip).lerp(origin,.16);
-          bulb.position.y-=.075;
-          tree.add(bulb);
-        }
-      }
-    }
-    const crown=new THREE.Mesh(new THREE.ConeGeometry(.49,.96,10),greens[index]);
-    crown.position.set(center,4.55+offset,0);
-    tree.add(crown);
-  }
-  return tree;
 }
 
 function makeOrnament(item){
@@ -165,25 +76,16 @@ function makeOrnament(item){
 export function createWinterTree(target){
   const count=target.querySelector('[data-winter-count]');
   const viewport=target.querySelector('[data-tree-viewport]');
-  const fallback=target.querySelector('[data-tree-fallback]');
+  const status=target.querySelector('[data-tree-status]');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let renderer;
   try {
     renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
   }catch{
-    fallback.hidden=false;
-    return {aim:()=>[],update(items,_round,_animate,_complete,_placements,decorationMode,limit=defaultDecorationLimit){
-      count.textContent=decorationMode?items.length+' / '+limit+' 個':items.length+' 個';
-      const icons=items.map(item=>{
-        const source=resolveArtworkImage(item);
-        const icon=document.createElement(source?'img':'span');
-        if(source){icon.src=source;icon.alt=item.name;}
-        else{icon.textContent=item.emoji||item.name;icon.title=item.name;}
-        return icon;
-      });
-      fallback.querySelector('[data-tree-icons]').replaceChildren(...icons);
-    }};
+    status.textContent='このブラウザでは3Dツリーを表示できません。';
+    return {aim:()=>[],update(){}};
   }
+  viewport.hidden=true;
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.6));
   viewport.append(renderer.domElement);
   const scene=new THREE.Scene();
@@ -202,13 +104,8 @@ export function createWinterTree(target){
   snowGround.position.y=-.05;
   scene.add(snowGround);
   const tree=new THREE.Group();
-  let model=buildTree();
+  let model=null,pendingUpdate=null;
   let slots=[],modelRadius=3.23,hitTest=null,placements=[];
-  function ornamentSlot(index){
-    return slots[index]??ornamentPosition(index);
-  }
-
-  tree.add(model);
   const ornaments=new THREE.Group();
   const snowflake2D=new URLSearchParams(location.search).get('snowflake')==='2d';
   function placeOrnament(hanging,index){
@@ -220,7 +117,7 @@ export function createWinterTree(target){
       hanging.rotation.y=angle;
       return;
     }
-    const {x,y,z}=ornamentSlot(index);
+    const {x,y,z}=slots[index];
     hanging.position.set(x,y-.012,z);
     hanging.rotation.y=Math.atan2(x,z);
   }
@@ -229,7 +126,7 @@ export function createWinterTree(target){
 
   function resize(){
     const width=viewport.clientWidth,height=viewport.clientHeight;
-    if(!width||!height)return;
+    if(!model||!width||!height)return;
     const aspect=width/height;
     const halfHeight=Math.max(2.94,(modelRadius+.25)/aspect);
     camera.left=-halfHeight*aspect;
@@ -255,21 +152,22 @@ export function createWinterTree(target){
     for(const material of treeMaterials)material.color?.multiplyScalar(treeColorGain);
     normalizeModel(gltf.scene);
     const layout=planWinterOrnaments(gltf.scene,modelHeight);
-    tree.remove(model);
-    disposeModel(model);
     model=gltf.scene;
     slots=layout.slots;
     hitTest=null;
     modelRadius=layout.radius;
     tree.add(model);
-    ornaments.children.forEach(placeOrnament);
-    if(ornaments.children.length&&(turnTo!==null||reduced.matches)){
-      const {x,z}=ornamentSlot(ornaments.children.length-1);
-      if(reduced.matches)tree.rotation.y=-Math.atan2(x,z);
-      else aimAt(x,z);
-    }
+    viewport.hidden=false;
     resize();
-  }).catch(error=>console.warn('冬のツリーの3Dモデルを読み込めませんでした。',error));
+    if(pendingUpdate){
+      update(...pendingUpdate);
+      pendingUpdate=null;
+    }
+  }).catch(error=>{
+    if(!target.isConnected)return;
+    status.textContent='3Dツリーを読み込めませんでした。';
+    console.warn('冬のツリーの3Dモデルを読み込めませんでした。',error);
+  });
   const observer=new ResizeObserver(resize);
   observer.observe(viewport);
 
@@ -325,7 +223,7 @@ export function createWinterTree(target){
   function tick(now){
     if(!target.isConnected){
       observer.disconnect();
-      disposeModel(model);
+      if(model)disposeModel(model);
       disposeModel(snowGround);
       ornamentLoads.length=0;
       for(const hanging of [...ornaments.children]){
@@ -339,7 +237,7 @@ export function createWinterTree(target){
     }
     const delta=Math.min(.05,(now-(previousTime??now))/1000);
     previousTime=now;
-    if(!reduced.matches&&!document.hidden){
+    if(model&&!reduced.matches&&!document.hidden){
       if(turnTo!==null){
         const difference=turnTo-tree.rotation.y;
         tree.rotation.y+=difference*(1-Math.exp(-3.6*delta));
@@ -401,10 +299,16 @@ export function createWinterTree(target){
   }
 
   function update(items,nextRound,animate,complete,nextPlacements=[],nextDecorationMode=false,limit=defaultDecorationLimit){
+    if(!model){
+      pendingUpdate=[items,nextRound,animate,complete,nextPlacements,nextDecorationMode,limit];
+      return;
+    }
+    const total=items.length;
+    if(!nextDecorationMode)items=items.slice(0,slots.length);
     const sameRound=nextRound===roundId&&decorationMode===nextDecorationMode;
     placements=nextDecorationMode?nextPlacements:[];
     decorationMode=nextDecorationMode;
-    count.textContent=decorationMode?items.length+' / '+limit+' 個':items.length+' 個';
+    count.textContent=decorationMode?total+' / '+limit+' 個':total+' 個';
     if(!sameRound||items.length<ornaments.children.length){
       ornamentLoads.length=0;
       flights.length=0;
@@ -438,7 +342,7 @@ export function createWinterTree(target){
     });
     loadOrnaments();
     if(!decorationMode&&items.length&&items.length>from){
-      const {x,z}=ornamentSlot(items.length-1);
+      const {x,z}=slots[items.length-1];
       const desired=-Math.atan2(x,z);
       if(reduced.matches){
         tree.rotation.y=desired;

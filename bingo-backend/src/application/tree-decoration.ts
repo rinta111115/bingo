@@ -1,4 +1,4 @@
-import { decorationMinSpacing, displaySettings, requireRule } from '../../../shared/bingo-game.ts';
+import { decorationMinSpacing, displaySettings, requireRule, revealedDrawCount, roundId as room } from '../../../shared/bingo-game.ts';
 import type { DecorationCursor, DecorationParticipant, DecorationStatus, GameState, Round, TreePoint } from '../../../shared/types.ts';
 
 interface Repository {
@@ -14,8 +14,7 @@ const cursorLifetime=1800;
 const targetLifetime=700;
 const tokenPattern=/^[a-f0-9]{32}$/;
 const distance=(a:TreePoint,b:TreePoint)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
-const room=(round:Round)=>round.id??'legacy';
-const revealedDraw=(round:Round)=>round.drawn.length-(round.drawn.length>0&&(round.revealAt??0)>Date.now()?1:0);
+const revealedDraw=(round:Round)=>revealedDrawCount(round,Date.now());
 const coordinate=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1;
 const isRecord=(value:unknown):value is Record<string,unknown>=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
 function pointFrom(value:unknown):TreePoint|null{

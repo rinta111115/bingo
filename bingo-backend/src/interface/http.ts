@@ -23,9 +23,9 @@ export async function handle(request: Request, action: string) {
         return request.headers.get('if-none-match')===headers.ETag
           ? new Response(null,{status:304,headers}) : json(result,200,headers);
       }
-      if(action==='admin'){
+      if(action==='admin'||action==='bingo-winners'){
         return await authorized(request,{ADMIN_PASSWORD:secret})
-          ? json(await bingo.admin(theme)) : json({error:'管理者としてログインしてください。'},401);
+          ? json(action==='admin'?await bingo.admin(theme):await bingo.winners(theme)) : json({error:'管理者としてログインしてください。'},401);
       }
       return json({error:'操作が見つかりません。'},404);
     }
@@ -45,6 +45,7 @@ export async function handle(request: Request, action: string) {
       return value ? json({ok:true},200,cookie(request,value,8*3600))
         : json({error:'パスワードを確認してください。'},401);
     }
+    if(action==='bingo-claim')return json(await bingo.claimBingo(theme,await request.json()));
     if(action==='tree-decoration'&&theme==='winter')return json(await bingo.decorate(await request.json()));
     if(!await authorized(request,{ADMIN_PASSWORD:secret}))return json({error:'管理者としてログインしてください。'},401);
 
@@ -59,6 +60,8 @@ export async function handle(request: Request, action: string) {
       case 'display':return json(await bingo.setDisplay(theme,await request.json() as Partial<DisplaySettings>));
       case 'words':return json(await bingo.setWords(theme,(await request.json() as {words:StampWord[]}).words));
       case 'round':return json(await bingo.startRound(theme));
+      case 'bingo-publish':return json(await bingo.announceBingo(theme,await request.json(),true));
+      case 'bingo-dismiss':return json(await bingo.announceBingo(theme,await request.json(),false));
       case 'draw':return json(await bingo.draw(theme));
       default:return json({error:'操作が見つかりません。'},404);
     }

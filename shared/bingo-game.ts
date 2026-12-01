@@ -120,6 +120,12 @@ export function drawItem(state:GameState,random:()=>number,revealAt:number) {
   state.round.revealAt=revealAt;
 }
 
+export const roundId = (round: NonNullable<GameState['round']>) => round.id ?? 'legacy';
+
+export function revealedDrawCount(round: NonNullable<GameState['round']>, now: number) {
+  return Math.max(0, round.drawn.length - ((round.revealAt ?? 0) > now ? 1 : 0));
+}
+
 export function latestDraw(state:GameState) {
   const round=state.round;
   const item=round?.drawn.at(-1) ?? null;
@@ -127,7 +133,7 @@ export function latestDraw(state:GameState) {
   return {
     revision:[round?.id ?? (round?'legacy':'waiting'),count,item?.id ?? '',round?.pool?.length??0,displaySettings(state).markStyle,displaySettings(state).dimension,displaySettings(state).cardSide,displaySettings(state).zooMotion,displaySettings(state).decorationMode,displaySettings(state).decorationLimit,round?.decorations?.length??0].join(':'),
     display:displaySettings(state),
-    roundId: round ? round.id ?? 'legacy' : null,
+    roundId: round ? roundId(round) : null,
     drawnIds: round?.drawn.map(entry=>entry.id) ?? [],
     number:count,
     revealAt:item ? round?.revealAt ?? 0 : 0,

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { Animal, DecorationCursor, DecorationTarget, DrawResult, Theme } from '../../shared/types';
+import type { Animal, BingoAnnouncement, DecorationCursor, DecorationTarget, DrawResult, Theme } from '../../shared/types';
 import { animateDraw, getCatalog, sleep, themes, watchDraw } from '../lib/client';
 import type { Artwork } from '../lib/client';
 import { cursorColor, decorate, decorationToken } from '../lib/decoration';
@@ -66,7 +66,28 @@ function WinterTree({result,animate}:{result:DrawResult|null;animate:boolean}){
         style={{left:cursor.x*100+'%',top:cursor.y*100+'%',color:cursorColor(cursor.number)}}>
         <span className="winter-crosshair"/><span className="winter-aim-label">#{cursor.number} {cursor.nickname}</span>
       </div>)}</div>
-    <div className="winter-tree-fallback" data-tree-fallback hidden><span aria-hidden>🎄</span><div data-tree-icons/></div>
+    <p className="winter-tree-status" data-tree-status role="status"/>
+  </section>;
+}
+
+const namesPerPage=12;
+
+function BingoCelebration({announcement}:{announcement:BingoAnnouncement}){
+  const [page,setPage]=useState(0);
+  const pages=Math.ceil(announcement.names.length/namesPerPage);
+  useEffect(()=>{
+    if(pages<2)return;
+    const timer=setInterval(()=>setPage(current=>(current+1)%pages),5000);
+    return ()=>clearInterval(timer);
+  },[pages]);
+  return <section className="bingo-celebration" aria-label="ビンゴ者発表">
+    <div className="bingo-celebration-panel">
+      <h1>ビンゴおめでとう！</h1>
+      <ul>{announcement.names.slice(page*namesPerPage,(page+1)*namesPerPage).map((name,index)=>
+        <li key={index}>{name}</li>
+      )}</ul>
+      {pages>1&&<span className="muted">{page+1} / {pages}</span>}
+    </div>
   </section>;
 }
 
@@ -107,7 +128,8 @@ export function Projection({theme}:{theme:Theme}){
       const changed=last?.roundId!==next.roundId||last?.number!==next.number;
       if(!changed&&last?.display.zooMotion===next.display.zooMotion&&last.complete===next.complete&&
         last.display.decorationMode===next.display.decorationMode&&last.display.decorationLimit===next.display.decorationLimit&&
-        last.decorations?.length===next.decorations?.length)return;
+        last.decorations?.length===next.decorations?.length&&
+        last.bingoAnnouncement?.version===next.bingoAnnouncement?.version)return;
       previous.current=next;
       if(next.item&&changed&&next.remainingMs>0){
         setAnimate(false);
@@ -130,8 +152,9 @@ export function Projection({theme}:{theme:Theme}){
   return <main className="projection"><div className="zoo-layout">
     <DrawStage projection item={revealing?rolling??result?.item:result?.item??{emoji:themes[theme].cover[0]}}
       candidates={candidates} label={revealing?'抽選中…':result?.item?.name??'抽選を待っています'}
-      waiting={!revealing&&!result?.item} count={revealing?undefined:result?.number} animate={animate}/>
+      waiting={!revealing&&!result?.item} rolling={revealing} count={revealing?undefined:result?.number} animate={animate}/>
     {theme==='animals'?<Zoo animals={result?.zoo??empty} round={result?.roundId} mode={result?.display.zooMotion}/>
       :<WinterTree result={result} animate={animate}/>}
-  </div></main>;
+  </div>{result?.bingoAnnouncement&&<BingoCelebration key={result.roundId+':'+result.bingoAnnouncement.version}
+    announcement={result.bingoAnnouncement}/>}</main>;
 }

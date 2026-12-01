@@ -1,9 +1,10 @@
 import { request } from './client';
+import { browserToken } from './participant';
 
 export const decorate=<T,>(body:object)=>request<T>('winter','tree-decoration',body);
 
 export function decorationToken(){
-  return [...crypto.getRandomValues(new Uint8Array(16))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+  return browserToken();
 }
 
 export function phoneDecorationToken(){

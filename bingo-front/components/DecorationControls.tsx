@@ -9,13 +9,13 @@ import { Art, ErrorNotice, Modal } from './common';
 
 export interface OpenedDecoration {item:Animal;roundId:string;card:string[];nickname:string}
 
-export function DecorationControls({roundId,drawNumber,hole}:{roundId:string;drawNumber:number;hole:OpenedDecoration|null}){
+export function DecorationControls({roundId,drawNumber,holes}:{roundId:string;drawNumber:number;holes:OpenedDecoration[]}){
   const [status,setStatus]=useState<DecorationStatus|null>(null);
   const [offered,setOffered]=useState<Animal|null>(null);
   const [choosing,setChoosing]=useState(false);
   const [playing,setPlaying]=useState<Animal|null>(null);
   const [error,setError]=useState('');
-  const lastHole=useRef<OpenedDecoration|null>(null);
+  const seenHoles=useRef(new WeakSet<OpenedDecoration>());
   const pending=useRef<Promise<void>>(Promise.resolve());
   const currentStatus=status?.drawNumber===drawNumber?status:null;
 
@@ -30,22 +30,26 @@ export function DecorationControls({roundId,drawNumber,hole}:{roundId:string;dra
   },[roundId,drawNumber]);
 
   useEffect(()=>{
-    if(!hole||hole.roundId!==roundId||lastHole.current===hole)return;
-    lastHole.current=hole;
+    const opened=holes.filter(hole=>hole.roundId===roundId&&!seenHoles.current.has(hole));
+    if(!opened.length)return;
+    for(const hole of opened)seenHoles.current.add(hole);
     let active=true;
-    const {item,card,nickname}=hole;
     pending.current=pending.current.then(async()=>{
-      try{
-        const state=await decorate<DecorationStatus>({
-          action:'hole',roundId,card,nickname,itemId:item.id,token:phoneDecorationToken(),
-        });
-        if(!active)return;
-        setStatus(previous=>previous&&previous.drawNumber>state.drawNumber?previous:state);
-        if(!state.used&&state.earned.some(earned=>earned.id===item.id))setOffered(item);
-      }catch(error){if(active)setError(message(error));}
+      let offer:Animal|null=null;
+      for(const {item,card,nickname} of opened){
+        try{
+          const state=await decorate<DecorationStatus>({
+            action:'hole',roundId,card,nickname,itemId:item.id,token:phoneDecorationToken(),
+          });
+          if(!active)continue;
+          setStatus(previous=>previous&&previous.drawNumber>state.drawNumber?previous:state);
+          if(!offer&&!state.used&&state.earned.some(earned=>earned.id===item.id))offer=item;
+        }catch(error){if(active)setError(message(error));}
+      }
+      if(offer&&active)setOffered(offer);
     });
     return ()=>{active=false;};
-  },[hole,roundId]);
+  },[holes,roundId]);
 
   function start(item:Animal){
     setOffered(null);setChoosing(false);setPlaying(item);setError('');
@@ -57,8 +61,8 @@ export function DecorationControls({roundId,drawNumber,hole}:{roundId:string;dra
       :Boolean(currentStatus?.earned.length)&&<button type="button" onClick={()=>setChoosing(true)}>飾り付けをする（候補 {currentStatus?.earned.length} 個）</button>}
     {offered&&!playing&&currentStatus&&!currentStatus.used&&<Modal title="この飾りをツリーに飾りますか？" onClose={()=>setOffered(null)}>
       <div className="decoration-choice"><Art item={offered}/><span>{offered.name}</span></div>
-      <div className="row"><button type="button" className="primary" onClick={()=>start(offered)}>飾る</button>
-        <form method="dialog"><button>あとで</button></form></div>
+      <div className="row"><form method="dialog"><button>あとで</button></form>
+        <button type="button" className="primary" onClick={()=>start(offered)}>飾る</button></div>
     </Modal>}
     {choosing&&!playing&&currentStatus&&!currentStatus.used&&<Modal title="投げる飾りを選ぶ" onClose={()=>setChoosing(false)}>
       <div className="decoration-options">{currentStatus.earned.map(item=>
@@ -146,7 +150,7 @@ function DecorationController({item,status,onClose,onPlaced}:{
       onPointerDown={begin} onPointerMove={move} onLostPointerCapture={()=>{drag.current=null;}}>十字を動かす</div>
     <p role="status">{full?'ツリーの飾り付けが上限に達しました。':target?'ここに投げられます。':'会場の木に十字を合わせてください。'}</p>
     <ErrorNotice error={error}/>
-    <div className="row"><button type="button" className="primary" disabled={!target||sending} onClick={()=>void launch()}>投げる</button>
-      <form method="dialog"><button disabled={sending}>あとで</button></form></div>
+    <div className="row"><form method="dialog"><button disabled={sending}>あとで</button></form>
+      <button type="button" className="primary" disabled={!target||sending} onClick={()=>void launch()}>投げる</button></div>
   </Modal>;
 }

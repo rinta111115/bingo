@@ -31,10 +31,27 @@ export interface DecorationParticipant {
   lastThrowDraw?: number;
   thrownItems?: string[];
 }
+export interface BingoClaim {
+  roundId: string;
+  participantId: string;
+  nickname: string;
+  cells: string[];
+  marked: number[];
+  lastMarked: number;
+}
+export interface BingoWinner { id: string; nickname: string }
+export interface BingoAnnouncement { version: number; names: string[] }
+export interface BingoWinners {
+  roundId: string;
+  winners: BingoWinner[];
+  announced: number;
+  announcement: BingoAnnouncement | null;
+}
 export interface Round {
   id?: string; pool: Animal[]; drawn: Animal[]; revealAt?: number;
   decorationPlayers?: Record<string, DecorationParticipant>;
   decorations?: TreeDecoration[];
+  bingo?: BingoWinners;
 }
 export interface DecorationStatus {
   roundId: string;
@@ -69,5 +86,6 @@ export interface DrawResult {
   ornaments?: Animal[];
   decorations?: TreeDecoration[];
   complete?: boolean;
+  bingoAnnouncement?: BingoAnnouncement | null;
 }
-export interface Card { cells: (Animal | null)[]; marks: (string | null)[]; words: string[]; roundId?: string | null; nickname?: string }
+export interface Card { cells: (Animal | null)[]; marks: (string | null)[]; words: string[]; roundId?: string | null; nickname?: string; pendingBingo?: BingoClaim }

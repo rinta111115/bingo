@@ -19,11 +19,13 @@ export default async function Page({searchParams}:Props){
   const admin=params.admin!==undefined;
   const chooser=!admin&&!isTheme(params.theme);
   return <div className={theme==='winter'?'theme-winter app-theme':'app-theme'}>
-    {projection?<Projection theme={theme}/>:<>
+    {projection?<Projection theme={theme}/>:admin?<>
+      <header><a href="/">ビンゴ</a></header><Admin theme={theme}/>
+    </>:chooser?<>
       <header><a href="/">ビンゴ</a><a href={'/?admin&theme='+theme}>管理画面</a></header>
-      {admin?<Admin theme={theme}/>:chooser?<main><div className="panel hero">
+      <main><div className="panel hero">
         <h1>ビンゴ</h1><p>遊ぶテーマをえらんでください。</p><ThemeLinks/>
-      </div></main>:<Player theme={theme}/>}
-    </>}
+      </div></main>
+    </>:<Player theme={theme}/>}
   </div>;
 }

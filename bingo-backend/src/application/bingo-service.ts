@@ -1,3 +1,4 @@
+import { bingoWinners, recordBingo, setBingoAnnouncement } from '../../../shared/bingo-winners.ts';
 import { requireRule, publicCatalog, saveItem, setItemVisibility, setWords, startRound, drawItem, latestDraw, setDisplay, spriteFrameCount, displaySettings } from '../../../shared/bingo-game.ts';
 import { createTreeDecoration } from './tree-decoration.ts';
 import { isTheme } from '../../../shared/themes.ts';
@@ -24,7 +25,7 @@ export function createBingoService(repository: Repository, defaults: Record<stri
     return {
       ...state,
       animals: map(state.animals),
-      round: state.round ? { id:state.round.id, revealAt:state.round.revealAt, pool:map(state.round.pool), drawn:map(state.round.drawn) } : null,
+      round: state.round ? { bingo:bingoWinners(state.round), id:state.round.id, revealAt:state.round.revealAt, pool:map(state.round.pool), drawn:map(state.round.drawn) } : null,
     };
   }
 
@@ -49,8 +50,20 @@ export function createBingoService(repository: Repository, defaults: Record<stri
       const projection = view === 'zoo' && theme === 'animals' ? { zoo: drawn }
         : view === 'tree' && theme === 'winter' ? { ornaments: displaySettings(state).decorationMode?[]:drawn.slice(0,50), decorations:state.round?.decorations??[], complete: Boolean(state.round?.pool.length && state.round.pool.length === drawn.length) }
         : {};
-      return { ...result, ...projection, item: result.item ? withSprite(result.item) : null, remainingMs: Math.max(0, revealAt - Date.now()) };
+      const bingoAnnouncement = view === 'zoo' || view === 'tree' ? state.round?.bingo?.announcement ?? null : undefined;
+      const revision = [result.revision,bingoAnnouncement?.version ?? 0].join(':');
+      return { ...result, ...projection, revision, bingoAnnouncement, item: result.item ? withSprite(result.item) : null, remainingMs: Math.max(0, revealAt - Date.now()) };
     },
+    async claimBingo(theme: Theme, input: unknown) {
+      await repository.update(theme,state=>recordBingo(state,input,Date.now()));
+      return {ok:true};
+    },
+    async winners(theme: Theme) {
+      const {round} = await repository.read(theme);
+      return round ? bingoWinners(round) : null;
+    },
+    announceBingo: (theme: Theme, input: unknown, publish: boolean) =>
+      update(theme,state=>setBingoAnnouncement(state,input,publish)),
     admin: async (theme: Theme) => adminView(await repository.read(theme)),
     saveItem: (theme: Theme, input: AnimalInput) => update(theme, state => saveItem(state, input, crypto.randomUUID())),
     setItemVisibility: (theme: Theme, input: VisibilityInput) => update(theme, state => setItemVisibility(state, input)),

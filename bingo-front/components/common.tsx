@@ -41,8 +41,8 @@ export function createArtwork(item?:Artwork|null){
   return art;
 }
 
-export function Art({item,active=false,cell,side=3,epoch=0}:{
-  item?:Artwork|null;active?:boolean;cell?:number;side?:number;epoch?:number;
+export function Art({item,active=false,cell,side=3,epoch=0,highResolution=false}:{
+  item?:Artwork|null;active?:boolean;cell?:number;side?:number;epoch?:number;highResolution?:boolean;
 }){
   const sprite=resolveSprite(item);
   if(sprite){
@@ -52,7 +52,7 @@ export function Art({item,active=false,cell,side=3,epoch=0}:{
       data-sprite-cell={cell} data-sprite-frames={spriteCountFor(sprite)}
       style={{'--sprite-phase':-phase+'ms'} as CSSProperties} src={sprite}/></span>;
   }
-  const image=resolveArtworkImage(item);
+  const image=resolveArtworkImage(item,highResolution);
   return image?<img className="art" alt="" src={image}/>:<span className="art" aria-hidden>{item?.emoji||'＋'}</span>;
 }
 
@@ -87,8 +87,8 @@ export function Confirm({title,detail,accept,onClose}:{title:string;detail:strin
   </div></form></Modal>;
 }
 
-export function DrawStage({item,candidates,label,waiting,count,projection,animate}:{
-  item?:Artwork|null;candidates:Artwork[];label:string;waiting:boolean;count?:number;projection?:boolean;animate?:boolean;
+export function DrawStage({item,candidates,label,waiting,count,projection,animate,rolling=false}:{
+  item?:Artwork|null;candidates:Artwork[];label:string;waiting:boolean;count?:number;projection?:boolean;animate?:boolean;rolling?:boolean;
 }){
   const [cursor,setCursor]=useState(0);
   useEffect(()=>{
@@ -98,7 +98,7 @@ export function DrawStage({item,candidates,label,waiting,count,projection,animat
   },[waiting]);
   const preview=waiting&&candidates.length?candidates[cursor%candidates.length]:null;
   return <div className={(projection?'projection-stage':'draw')+(animate?' land':'')} data-stage>
-    <div data-art><Art key={(preview??item)?.id??(preview??item)?.emoji} item={preview??item} active={Boolean(preview)||!waiting}/></div>
+    <div data-art><Art key={(preview??item)?.id??(preview??item)?.emoji} item={preview??item} active={Boolean(preview)||!waiting} highResolution={!waiting&&!rolling}/></div>
     <strong data-result aria-live="polite">{label}</strong>
     {waiting&&preview?.name&&<span data-waiting-name>{preview.name}</span>}
     {!waiting&&Boolean(count)&&<span data-draw-count>{count} 回目</span>}
